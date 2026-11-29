@@ -120,7 +120,17 @@ There are three ways to add lists:
 
 - **PKGi's lists:** on first launch, FPKGi+ copies PKGi-PS3's databases (`pkgi_games.txt`, `pkgi_dlcs.txt`, `pkgi_themes.txt`, `pkgi_avatars.txt` and `pkgi_demos.txt` from `/dev_hdd0/game/NP00PKGI3/USRDIR`) into its own folder, and fills **Settings > Content sources** with the addresses from PKGi's `config.txt`.
 - **From the web:** go to **Settings > Content sources**, pick a category and enter the URL of its list. Setting a URL turns on **Populate via web**. The last downloaded copy is kept for offline use. For example, the lists from [pkgi-ps3-nopaystation](https://github.com/jy95/pkgi-ps3-nopaystation) (its `releases/download/latest/pkgi_games.csv`, `pkgi_dlcs.csv`, `pkgi_demos.csv`, `pkgi_themes.csv` and `pkgi_avatars.csv`).
-- **Local files:** put lists in `/dev_hdd0/game/FPKP30000/USRDIR/data/ContentJSONs/` (over FTP, for example), named `pkgi_games.txt` or `GAMES.json`, `DLC.json`, `THEMES.json`, `AVATARS.json`, `DEMOS.json`, `PS1.json`, `PS2.json` or `PSP.json`. Then choose **Settings > Reload content lists**.
+- **Local files:** put PKGi lists in `/dev_hdd0/game/FPKP30000/USRDIR/data/ContentJSONs/` (over FTP, for example) with PKGi's own names, then choose **Settings > Reload content lists**:
+
+  | File | Tab |
+  | --- | --- |
+  | `pkgi_games.txt` | PS3, plus the PS2, PS1 and PSP titles and demos in it, which FPKGi+ sorts into their own tabs |
+  | `pkgi_dlcs.txt` | DLC |
+  | `pkgi_demos.txt` | Demos |
+  | `pkgi_themes.txt` | Themes |
+  | `pkgi_avatars.txt` | Avatars |
+
+  A list in FPKGi's JSON format goes under FPKGi's name instead: `GAMES.json`, `DLC.json`, `DEMOS.json`, `THEMES.json` or `AVATARS.json`, and `PS1.json`, `PS2.json` or `PSP.json` for a separate list of those. FPKGi+ reads a file's format from its contents, not its name. When both a `.json` and a `pkgi_*.txt` file are there for the same tab, the `.json` file is used.
 
 ### Content-list formats
 
