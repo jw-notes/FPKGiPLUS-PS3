@@ -116,27 +116,52 @@ PSN content needs a licence: a RAP key, turned into a RIF for the account that p
 
 ## Adding content
 
-There are three ways to add lists:
+FPKGi+ shows nothing until you give it **content lists**: files that list packages and where to download them. Use any one of these three ways.
 
-- **PKGi's lists:** on first launch, FPKGi+ copies PKGi-PS3's databases (`pkgi_games.txt`, `pkgi_dlcs.txt`, `pkgi_themes.txt`, `pkgi_avatars.txt` and `pkgi_demos.txt` from `/dev_hdd0/game/NP00PKGI3/USRDIR`) into its own folder, and fills **Settings > Content sources** with the addresses from PKGi's `config.txt`.
-- **From the web:** go to **Settings > Content sources**, pick a category and enter the URL of its list. Setting a URL turns on **Populate via web**. The last downloaded copy is kept for offline use. For example, the lists from [pkgi-ps3-nopaystation](https://github.com/jy95/pkgi-ps3-nopaystation) (its `releases/download/latest/pkgi_games.csv`, `pkgi_dlcs.csv`, `pkgi_demos.csv`, `pkgi_themes.csv` and `pkgi_avatars.csv`).
-- **Local files:** put PKGi lists in `/dev_hdd0/game/FPKP30000/USRDIR/data/ContentJSONs/` (over FTP, for example) with PKGi's own names, then choose **Settings > Reload content lists**:
+### 1. You already use PKGi: nothing to do
 
-  | File | Tab |
-  | --- | --- |
-  | `pkgi_games.txt` | PS3, plus the PS2, PS1 and PSP titles and demos in it, which FPKGi+ sorts into their own tabs |
-  | `pkgi_dlcs.txt` | DLC |
-  | `pkgi_demos.txt` | Demos |
-  | `pkgi_themes.txt` | Themes |
-  | `pkgi_avatars.txt` | Avatars |
+The first time FPKGi+ starts, it copies PKGi-PS3's lists (`pkgi_games.txt`, `pkgi_dlcs.txt`, `pkgi_demos.txt`, `pkgi_themes.txt` and `pkgi_avatars.txt`) and the web addresses from PKGi's settings. PKGi itself is not changed.
 
-  A list in FPKGi's JSON format goes under FPKGi's name instead: `GAMES.json`, `DLC.json`, `DEMOS.json`, `THEMES.json` or `AVATARS.json`, and `PS1.json`, `PS2.json` or `PSP.json` for a separate list of those. FPKGi+ reads a file's format from its contents, not its name. When both a `.json` and a `pkgi_*.txt` file are there for the same tab, the `.json` file is used.
+This happens only once. If PKGi's lists change later, copy the new files over yourself (see [way 3](#3-copy-list-files-to-the-console)).
 
-### Content-list formats
+### 2. Download the lists from the web
 
-Three formats are read:
+1. Open **Settings > Content sources**.
+2. Pick a tab and enter the address of its list. The **PS3** entry is the games list: its PS2, PS1 and PSP titles and demos go to their own tabs.
+3. **Populate via web** turns on by itself. FPKGi+ then downloads the lists each time it starts, and uses the last copy when it is offline.
 
-- **PKGi's tab-separated format** (NoPayStation's TSV files). The `RAP` column gives the licence, and a `RAP URL` or `Download .RAP file` column a separate RAP link.
+For example, the [pkgi-ps3-nopaystation](https://github.com/jy95/pkgi-ps3-nopaystation) lists:
+
+| Content sources entry | Address |
+| --- | --- |
+| PS3 | `https://github.com/jy95/pkgi-ps3-nopaystation/releases/download/latest/pkgi_games.csv` |
+| DLC | `https://github.com/jy95/pkgi-ps3-nopaystation/releases/download/latest/pkgi_dlcs.csv` |
+| Demos | `https://github.com/jy95/pkgi-ps3-nopaystation/releases/download/latest/pkgi_demos.csv` |
+| Themes | `https://github.com/jy95/pkgi-ps3-nopaystation/releases/download/latest/pkgi_themes.csv` |
+| Avatars | `https://github.com/jy95/pkgi-ps3-nopaystation/releases/download/latest/pkgi_avatars.csv` |
+
+### 3. Copy list files to the console
+
+1. Connect to the PS3 over FTP (webMAN MOD's FTP server, for example) and open `/dev_hdd0/game/FPKP30000/USRDIR/data/ContentJSONs/`.
+2. Copy your lists there, named like this:
+
+   | File | Tab |
+   | --- | --- |
+   | `pkgi_games.txt` | PS3 (its PS2, PS1 and PSP titles and demos go to their own tabs) |
+   | `pkgi_dlcs.txt` | DLC |
+   | `pkgi_demos.txt` | Demos |
+   | `pkgi_themes.txt` | Themes |
+   | `pkgi_avatars.txt` | Avatars |
+
+3. In FPKGi+, choose **Settings > Reload content lists**.
+
+A tab only appears once its list has entries.
+
+### Making your own lists
+
+FPKGi+ reads three formats, and works out which one a file is from what is in it, not from its name:
+
+- **PKGi's tab-separated format** (NoPayStation's files). The `RAP` column gives the licence, and a `RAP URL` or `Download .RAP file` column a separate RAP link.
 - **PKGi-PS3's semicolon format** (content ID; flags; name; description; RAP; URL; size; checksum). The fifth field is the RAP.
 - **FPKGi's content-list format** (`DATA` JSON). Each key in `DATA` is the PKG's download URL:
 
@@ -159,7 +184,9 @@ Three formats are read:
 
 `title_id`, `name` and `size` are required; entries without them, or without a download link, are skipped. `content_id`, `rap` and `rap_url` are optional and used for licences and background downloads. These optional detail fields are also read: `description`, `developer`, `publisher`, `genres`, `players`, `languages`, `rating` and `release_date` (`YYYY-MM-DD`, `YYYY-MM` or `YYYY`).
 
-You can also add or correct details without editing the list by creating `metadata.json` in the data folder, keyed by title ID:
+A list in FPKGi's JSON format can also be copied to the console under FPKGi's names: `GAMES.json`, `DLC.json`, `DEMOS.json`, `THEMES.json` or `AVATARS.json`, and `PS1.json`, `PS2.json` or `PSP.json` for a separate list of those. When a tab has both a `.json` and a `pkgi_*.txt` file, the `.json` file is used.
+
+To add or correct a title's details without editing its list, create `metadata.json` in `/dev_hdd0/game/FPKP30000/USRDIR/data/`, keyed by title ID:
 
 ```json
 {
