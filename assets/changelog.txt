@@ -1,0 +1,13 @@
+# 01.00
+- First release of FPKGi+ for PS3: browse your own content lists (FPKGi's content-list format and PKGi-PS3 lists) for PS3, PS2, PS1 and PSP titles, DLC, themes, avatars and demos.
+- Downloads to the console or a USB drive (FAT32, exFAT or NTFS), with resume and several connections at once, or in the background through the PS3's own Download Manager.
+- Change the order of the download queue with L2 / R2 on the Downloads tab.
+- The Downloads tab shows the free space of the drive you download to, and of the console.
+- Send to XMB: finished packages go to the console's own installer, under Game > Package Manager.
+- Licences: a list's RAP is saved and turned into a RIF for your activated account.
+- Game pages: overview, publisher, release date, genre and age rating from the PlayStation Store, screenshots from libretro-thumbnails, and each game's own XMB background.
+- Unlock keys: a trial game whose list gives no licence gets its unlock key from the DLC list too.
+- More covers: libretro-thumbnails box art for PS1, PS2 and PSP titles, and the PlayStation Store's cover.
+- Settings > Cache images & info keeps covers, details and thumbnails on the hard disk so pages open without waiting.
+- Long names scroll on the selected item.
+- Settings > About has pages: About, this update log and Credits (Left / Right).

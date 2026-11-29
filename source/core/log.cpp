@@ -1,0 +1,217 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 jw-notes <https://github.com/jw-notes>
+// This file is part of FPKGi+. Additional terms under GPLv3 section 7
+// and third-party notices: see the NOTICE file.
+
+#include "core/log.h"
+
+#include <atomic>
+#include <fcntl.h>
+#include <pthread.h>
+#include <stdarg.h>
+#include <stdio.h>
+#include <string.h>
+#include <time.h>
+#include <unistd.h>
+
+#include "platform/platform.h"
+
+namespace lib {
+
+static FILE* g_log = nullptr;
+#ifdef LIB_PS3
+static std::string g_log_path;  // see log_open
+#endif
+static pthread_mutex_t g_log_lock = PTHREAD_MUTEX_INITIALIZER;
+
+// The last lines logged, for crash.log: a fixed buffer, so the crash handler
+// needs no allocation to write it.
+constexpr int kRecentLines = 40, kRecentWidth = 240;
+static char g_recent[kRecentLines][kRecentWidth];
+static int g_recent_next = 0;
+
+void log_open(const std::string& path) {
+    pthread_mutex_lock(&g_log_lock);
+    if (g_log) fclose(g_log);
+    const std::string previous = path.substr(0, path.rfind('.')) + ".prev.log";
+#ifdef LIB_PS3
+    // rename() does not replace a file on the PS3. And the file is not kept
+    // open: every line is appended and the file closed again, because a hard
+    // console hang (the kind that needs a power-off) loses whatever an open,
+    // flushed file still holds, which is exactly the end worth reading.
+    unlink(previous.c_str());
+    rename(path.c_str(), previous.c_str());
+    g_log_path = path;
+    if (FILE* created = fopen(path.c_str(), "w")) fclose(created);
+#else
+    rename(path.c_str(), previous.c_str());
+    g_log = fopen(path.c_str(), "w");
+#endif
+    pthread_mutex_unlock(&g_log_lock);
+}
+
+namespace {
+std::atomic<bool> g_debug{false};
+}
+
+void log_set_debug(bool on) { g_debug = on; }
+bool log_debug() { return g_debug; }
+
+#ifdef LIB_PS3
+// The PS3's C library (newlib in PSL1GHT) has no 'z', 'j' or 'll' length
+// modifiers: "%zu" printed "zu" without taking its argument, so every later
+// conversion read the wrong one, and a "%s" after it dereferenced a number
+// and killed the thread. On the PPU (LP64) size_t, intmax_t and long long are
+// all the size of long, so they become 'l'.
+static void ps3_format(const char* in, char* out, size_t size) {
+    size_t n = 0;
+    for (; *in && n + 3 < size; ++in) {
+        out[n++] = *in;
+        if (*in != '%') continue;
+        if (in[1] == '%') {
+            out[n++] = *++in;
+            continue;
+        }
+        // Flags, width and precision pass through unchanged.
+        while (in[1] && strchr("-+ #0123456789.*", in[1]) && n + 3 < size) out[n++] = *++in;
+        if (in[1] == 'z' || in[1] == 'j') {
+            out[n++] = 'l';
+            ++in;
+        } else if (in[1] == 'l' && in[2] == 'l') {
+            out[n++] = 'l';
+            in += 2;
+        }
+    }
+    out[n] = 0;
+}
+#endif
+
+void log_line(const char* format, ...) {
+    char message[1024];
+    const char* layout = format;
+#ifdef LIB_PS3
+    char fixed[512];
+    ps3_format(format, fixed, sizeof fixed);
+    layout = fixed;
+#endif
+    va_list args;
+    va_start(args, format);
+    vsnprintf(message, sizeof message, layout, args);
+    va_end(args);
+
+    const unsigned long long ms = platform::now_ms();
+    pthread_mutex_lock(&g_log_lock);
+    if (g_log) {
+        fprintf(g_log, "[%7llu.%03llu] %s\n", ms / 1000, ms % 1000, message);
+        fflush(g_log);
+    }
+#ifdef LIB_PS3
+    if (!g_log_path.empty()) {
+        if (FILE* file = fopen(g_log_path.c_str(), "a")) {
+            fprintf(file, "[%7llu.%03llu] %s\n", ms / 1000, ms % 1000, message);
+            fclose(file);
+        }
+    }
+#endif
+    snprintf(g_recent[g_recent_next], kRecentWidth, "[%7llu.%03llu] %.200s", ms / 1000, ms % 1000, message);
+    g_recent_next = (g_recent_next + 1) % kRecentLines;
+#ifdef LIB_HOST
+    fprintf(stderr, "[%7llu.%03llu] %s\n", ms / 1000, ms % 1000, message);
+#endif
+    pthread_mutex_unlock(&g_log_lock);
+}
+
+namespace {
+
+void put(int fd, const char* text) {
+    size_t left = strlen(text);
+    while (left) {
+        const ssize_t n = write(fd, text, left);
+        if (n <= 0) return;
+        text += n;
+        left -= (size_t)n;
+    }
+}
+
+// Numbers without printf, which is not safe in a signal handler.
+void put_hex(int fd, uintptr_t value) {
+    char out[19] = "0x";
+    for (int i = 0; i < 16; ++i) out[2 + i] = "0123456789abcdef"[(value >> (60 - 4 * i)) & 15];
+    out[18] = 0;
+    put(fd, out);
+}
+
+void put_number(int fd, unsigned long value) {
+    char digits[24];
+    int n = 0;
+    do {
+        digits[n++] = (char)('0' + value % 10);
+        value /= 10;
+    } while (value && n < 22);
+    char text[24];
+    for (int i = 0; i < n; ++i) text[i] = digits[n - 1 - i];
+    text[n] = 0;
+    put(fd, text);
+}
+
+void put_report(int fd, int signal, const char* name, uintptr_t fault, uintptr_t pc, uintptr_t main_at) {
+    put(fd, "FPKGi+ crashed: signal ");
+    put_number(fd, (unsigned long)signal);
+    put(fd, " (");
+    put(fd, name);
+    put(fd, ")\nfault address ");
+    put_hex(fd, fault);
+    put(fd, "\ninstruction   ");
+    put_hex(fd, pc);
+    put(fd, "\nreference at  ");
+    put_hex(fd, main_at);
+    put(fd, "\n(reference = platform::install_crash_handler; the instruction's place in the\n"
+            " program = instruction - reference + that function's address in the ELF)\n");
+}
+
+}  // namespace
+
+void log_crash(const char* crash_path, int signal, const char* name, uintptr_t fault, uintptr_t pc,
+               uintptr_t main_at) {
+    const unsigned long long ms = platform::now_ms();
+    // The log lock may be held by the thread that crashed: not waited for.
+    const bool locked = pthread_mutex_trylock(&g_log_lock) == 0;
+    const int fd = open(crash_path, O_WRONLY | O_CREAT | O_TRUNC, 0666);
+    if (fd >= 0) {
+        put_report(fd, signal, name, fault, pc, main_at);
+        put(fd, "time          ");
+        put_number(fd, (unsigned long)(ms / 1000));
+        put(fd, " s after start\n\nLast log lines:\n");
+        for (int i = 0; i < kRecentLines; ++i) {
+            const char* line = g_recent[(g_recent_next + i) % kRecentLines];
+            if (!line[0]) continue;
+            put(fd, line);
+            put(fd, "\n");
+        }
+        close(fd);
+    }
+    if (g_log) {
+        fflush(g_log);
+        const int log_fd = fileno(g_log);
+        if (log_fd >= 0) put_report(log_fd, signal, name, fault, pc, main_at);
+    }
+    if (locked) pthread_mutex_unlock(&g_log_lock);
+}
+
+bool log_previous_crash(const std::string& crash_path) {
+    FILE* f = fopen(crash_path.c_str(), "rb");
+    if (!f) return false;
+    char line[256];
+    int n = 0;
+    while (n < 4 && fgets(line, sizeof line, f)) {
+        line[strcspn(line, "\n")] = 0;
+        log_line("previous run: %s", line);
+        ++n;
+    }
+    fclose(f);
+    const std::string previous = crash_path.substr(0, crash_path.rfind('.')) + ".prev.log";
+    rename(crash_path.c_str(), previous.c_str());
+    return true;
+}
+
+}  // namespace lib

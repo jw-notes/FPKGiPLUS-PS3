@@ -1,0 +1,115 @@
+FPKGi+ for PS3
+Copyright (C) 2026 jw-notes <https://github.com/jw-notes>
+
+FPKGi+ is free software: you can redistribute it and/or modify it under the
+terms of the GNU General Public License as published by the Free Software
+Foundation, either version 3 of the License, or (at your option) any later
+version (see LICENSE).
+
+Additional terms (GPLv3 section 7):
+  (b) Keep these notices and the credit "Based on FPKGi+ by jw-notes -
+      https://github.com/jw-notes" in modified versions.
+  (c) Do not misrepresent the origin of this program.
+
+This is the PS3 port of FPKGi+ (PS4: https://github.com/jw-notes/FPKGiPLUS-PS4).
+FPKGi+ is standalone. It is inspired by PKGi by bucanero
+(https://github.com/bucanero/pkgi-ps3) and supports FPKGi's content-list
+format. The PKGi-PS3 adaptations are listed below.
+
+Based on Librarian by jw-notes (https://github.com/jw-notes/Librarian),
+GPL-3.0-or-later with attribution terms, including its USB destination
+selection and mounted-drive discovery.
+
+The PS3 backend (source/platform/*_ps3*, rsxutil.*, source/net/http_ps3.cpp,
+source/store/installer_ps3.cpp) is written against the PSL1GHT API; the
+display set-up follows PSL1GHT's rsxtest and blitting samples (MIT).
+
+Content lists in PKGi-PS3's own database format (as served by
+https://github.com/jy95/pkgi-ps3-nopaystation) are read by FPKGi+'s own parser.
+
+XMB install and background download tasks (source/store/ps3_install_task.*)
+are adapted from PKGi-PS3 by bucanero (https://github.com/bucanero/pkgi-ps3),
+GPL-2.0-or-later, used here under GPL-3.0: its install and download task
+folders, task files and their field order (source/pkgi_download.c) and the
+three fixed data blocks install_data_pdb, pkg_d0top_data and pkg_d0end_data
+(include/pdb_data.h), copied unchanged. Changes: rewritten with explicit
+big-endian fields and std::string output, each task created by one function;
+single-part packages only; the task's date is the current time; the task's
+icon is FPKGi+'s own.
+
+RAP/RIF support (source/store/ps3_license.*) adapts PKGi-PS3's
+source/rifrap.c and licence flow from source/pkgi_download.c by bucanero.
+RAP conversion and RIF format: (c) flatz; PS3Xploit-Resign (PS3XploitTeam),
+https://github.com/PS3Xploit/PS3xploit-resigner.
+Changes: explicit big-endian serialization, validated inputs and activation
+size, checked IDPS reads, atomic writes, preservation of differing existing
+licences, and visible skip/error messages. No account activation is performed.
+Missing-license recovery is original FPKGi+ code: reversible RAP conversion,
+RIF recovery with matching account/activation metadata, streamed Cobra
+rap.bin records, and per-item RAP download links. Recovery provenance is
+labelled FPKGi_Plus_PS3; the manifest contains no key or account data.
+Cobra archive layout/reference:
+https://github.com/PS3-Pro/Cobra/blob/master/8.5/4.92/CEX/SRC/stage2/make_rif.c
+The optional PSP NPUMDIMG candidate probe is an original adapter based on
+the format relation and constants documented by PPSSPP/libkirk:
+https://github.com/hrydgard/ppsspp (amctrl BBMAC and BlockDevices.cpp).
+A candidate is not a verified PS3 license merely because it can be derived.
+
+RIF signing (source/store/ps3_license_signer.*) is an original GPL-3.0-or-later
+adapter to mbedTLS, used under Apache-2.0. It loads the PS3 format's curve
+parameters and public NPDRM signing key, then uses mbedTLS for RFC 6979
+deterministic ECDSA, verification and fixed-width signature serialization.
+No implementation from PKGi's GPLv2-only source/ecdsa.c is included.
+
+NPDRM data file (EDAT/SDAT) decryption (source/store/ps3_edat.*) and the
+avatar and theme picture readers (source/store/ps3_psn_art.*) are FPKGi+'s
+own, written by jw-notes from the public format descriptions on
+psdevwiki.com (EDAT, NPDRM, P3T, GIM). They are not derived from make_npdata,
+RPCS3 or any other implementation. They use the package reader's AES and
+SHA-1 (source/store/ps3_pkg.cpp) and miniz for zlib.
+
+Cover art for titles without one in their list is fetched at run time from
+GameTDB (https://www.gametdb.com), a community database; nothing from it is
+included in the package.
+
+Game details are fetched at run time from the PlayStation Store's public
+catalogue, and in-game screenshots and box art from libretro-thumbnails
+(https://github.com/libretro-thumbnails). Nothing from either is included in
+the package.
+
+Third-party components in the package
+-------------------------------------
+Mozilla CA certificate bundle, distributed by curl (https://curl.se/docs/caextract.html),
+MPL 2.0. Unmodified bundle: assets/cacert.pem; licence: licenses/cacert-LICENSE.txt.
+GoDaddy G2 public issuing certificate, reproduced unchanged with permission
+under CP/CPS section 9.5.1, subject to its Relying Party Agreement.
+Provenance, fingerprints and compatibility trust scope:
+licenses/godaddy-secure-g2-SOURCE.txt (assets/godaddy-secure-g2.pem).
+Let's Encrypt (ISRG) Generation Y public root and intermediate certificates,
+reproduced unchanged from https://letsencrypt.org/certificates/.
+Provenance, fingerprints and compatibility trust scope:
+licenses/letsencrypt-gen-y-SOURCE.txt (assets/letsencrypt-gen-y.pem).
+stb_image, stb_image_write, stb_truetype (Sean Barrett)   public domain / MIT
+libwebp (Google)                                          BSD-3-Clause (licenses/libwebp-COPYING.txt)
+miniz (Rich Geldreich, Tenacious Software)                MIT (licenses/miniz-LICENSE.txt)
+Noto Sans, Noto Serif, Noto Sans Mono, Noto Sans JP        SIL Open Font License 1.1 (assets/fonts/OFL.txt)
+Press Start 2P (The Press Start 2P Project Authors)        SIL Open Font License 1.1 (assets/fonts/OFL-PressStart2P.txt)
+PSL1GHT and the ps3dev toolchain (the SDK it is built with) MIT
+libcurl 7.64.1 (Daniel Stenberg and contributors)          curl licence, MIT-style (licenses/curl-LICENSE.txt)
+Mbed TLS 2.28.10 (The Mbed TLS Contributors)               Apache-2.0 (dual Apache-2.0 / GPL-2.0-or-later; licenses/mbedtls-LICENSE.txt)
+zlib 1.2.13 (Jean-loup Gailly, Mark Adler)                 zlib licence (licenses/zlib-LICENSE.txt)
+  The three are linked from the ps3dev toolchain's portlibs, unmodified;
+  FPKGi+ uses them for HTTPS to servers the firmware's TLS cannot reach
+  and mbedTLS for RIF signatures. Host builds also link libmbedcrypto.
+libntfs_ext (Estwald; https://github.com/Estwald/libntfs_ext, commit 841e03d)
+  a PS3 port of NTFS-3G (Jean-Pierre Andre, Szabolcs Szakacsits and the
+  other ntfs-3g authors) as ported to the Wii by Rhys Koedijk and Dimok, and
+  of ext2fs (Theodore Ts'o; Wii port by Dimok)           GPL-2.0-or-later; ps3_io.c GPL-3.0-or-later
+  (licenses/libntfs_ext-LICENSE_LIBNTFS.txt, libntfs_ext-LICENSE_LIBEXT2FS.txt;
+  every author is listed in the source's AUTHORS_* and CREDITS_* files). Unmodified;
+  FPKGi+ reads and writes NTFS USB drives with it (core/usb_ext.h).
+FatFs R0.16 (ChaN, https://elm-chan.org/fsw/ff/)          1-clause BSD-style (licenses/fatfs-LICENSE.txt)
+  Unmodified apart from its configuration file (ffconf.h); FPKGi+ reads and
+  writes exFAT USB drives with it. Its PS3 disk layer
+  (source/platform/ps3_fatfs_disk.c) is FPKGi+'s own and uses libntfs_ext's
+  PS3 sector functions.

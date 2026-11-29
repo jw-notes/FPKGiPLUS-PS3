@@ -1,0 +1,132 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 jw-notes <https://github.com/jw-notes>
+# This file is part of FPKGi+. Additional terms under GPLv3 section 7
+# and third-party notices: see the NOTICE file.
+
+# FPKGi+ for PS3 (PSL1GHT). Run inside the PS3 build image, from the project
+# root:   make -f Makefile.ps3 [-j8] pkg
+# tools/build-ps3.sh does that through Docker (ps3dev nightly-2026-07-26,
+# PPU GCC 7.2.0).
+#
+# The source tree keeps the host backends next to the console ones, so files
+# are listed here rather than found by PSL1GHT's directory wildcards;
+# ppu_rules still supplies the tools and the .self / .pkg recipes.
+
+ifeq ($(strip $(PSL1GHT)),)
+$(error "Set PSL1GHT (the PS3 build image does)")
+endif
+
+TITLE      := FPKGi+
+APPID      := FPKP30000
+CONTENTID  := UP0001-$(APPID)_00-FPKGIPLUSPS30000
+SFOXML     := $(CURDIR)/sfo.xml
+ICON0      := $(CURDIR)/assets/ps3/ICON0.PNG
+OUT        := $(CURDIR)/build/ps3/out
+BUILDDIR   := $(CURDIR)/build/ps3/pkgwork
+OBJ        := $(CURDIR)/build/ps3/obj
+PKGFILES   := $(CURDIR)/build/ps3/pkgfiles
+DIST       := $(CURDIR)/dist/ps3
+
+include $(PSL1GHT)/ppu_rules
+
+APP_VERSION := $(shell python3 -c 'import json;print(json.load(open("version.json"))["app_version"])')
+
+# core/usb_ftp.cpp is the PS4's GoldHEN-FTP route to USB drives; the PS3
+# build uses core/usb_ftp_none.cpp instead (never enabled). NTFS and exFAT
+# drives: platform/usb_ext_ps3.cpp, not the host's core/usb_ext_none.cpp.
+APP_SOURCES := $(filter-out source/core/usb_ftp.cpp source/core/usb_ext_none.cpp,$(wildcard source/core/*.cpp source/gfx/*.cpp source/ui/*.cpp)) \
+               source/platform/usb_ext_ps3.cpp \
+               source/store/catalog.cpp source/store/covers.cpp source/store/downloads.cpp \
+               source/store/installer.cpp source/store/metadata.cpp source/store/open_media.cpp source/store/prefetch.cpp source/store/homebrew_updates.cpp \
+               source/store/updater.cpp source/store/ps3_install_task.cpp source/store/ps3_pkg.cpp source/store/ps3_edat.cpp source/store/ps3_psn_art.cpp \
+               source/store/ps3_license.cpp source/store/ps3_license_signer.cpp \
+               source/net/http.cpp source/net/url.cpp source/net/archive.cpp source/net/certificates.cpp \
+               source/net/http_ps3.cpp source/platform/platform_ps3.cpp source/platform/rsxutil.cpp \
+               source/store/installer_ps3.cpp source/main.cpp
+LIB_SOURCES := $(wildcard third_party/libwebp/src/dec/*.c third_party/libwebp/src/dsp/*.c \
+                 third_party/libwebp/src/utils/*.c) third_party/miniz/miniz.c
+# NTFS (libntfs_ext by Estwald, with its ext2/3/4 code, which its mounting
+# code needs) and exFAT (FatFs by ChaN, on FPKGi+'s disk layer).
+# (ps3_io.c is compiled as part of ntfsinternal.c, which includes it.)
+NTFS_SOURCES  := $(filter-out third_party/libntfs_ext/source/ps3_io.c,$(wildcard third_party/libntfs_ext/source/*.c \
+                   third_party/libntfs_ext/source/libext2fs/*.c))
+FATFS_SOURCES := third_party/fatfs/ff.c third_party/fatfs/ffunicode.c third_party/fatfs/ffsystem.c \
+                 source/platform/ps3_fatfs_disk.c
+
+INCLUDES   := -I. -Isource -Ithird_party -Ithird_party/libwebp -Ithird_party/libwebp/src -Ithird_party/miniz \
+              $(LIBPSL1GHT_INC) -I$(PORTLIBS)/include
+WARN       := -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers
+CXXFLAGS   := -std=gnu++17 -O2 -mcpu=cell $(MACHDEP) $(CXXFLAGS_INIT) -DLIB_PS3 \
+              -DLIB_VERSION=\"$(APP_VERSION)\" -DPS3_APPID=\"$(APPID)\" \
+              -include source/platform/ps3_std_thread.h $(WARN) $(INCLUDES)
+CFLAGS     := -O2 -mcpu=cell $(MACHDEP) -DWORDS_BIGENDIAN -w $(INCLUDES)
+LDFLAGS    := $(MACHDEP) -Wl,--gc-sections -Wl,-Map,$(OUT)/FPKGiPlus.map
+# libcurl with mbedTLS (the toolchain's portlibs, as PKGi-PS3 uses): HTTPS to
+# servers the firmware's TLS cannot talk to (GitHub wants TLS 1.2 AES-GCM).
+LIBS       := $(LIBPSL1GHT_LIB) -L$(PORTLIBS)/lib \
+              -lcurl -lmbedtls -lmbedx509 -lmbedcrypto -lz \
+              -lhttputil -lhttp -lssl -lnetctl -lnet -lsysfs -lio -lrsx -lgcm_sys -lsysutil -lsysmodule \
+              -lpthread -lrt -llv2 -lm
+
+APP_OBJS   := $(patsubst %.cpp,$(OBJ)/%.o,$(APP_SOURCES))
+NTFS_OBJS  := $(patsubst %.c,$(OBJ)/%.o,$(NTFS_SOURCES))
+FATFS_OBJS := $(patsubst %.c,$(OBJ)/%.o,$(FATFS_SOURCES))
+LIB_OBJS   := $(patsubst %.c,$(OBJ)/%.o,$(LIB_SOURCES)) $(NTFS_OBJS) $(FATFS_OBJS)
+
+# libntfs_ext as its own Makefile builds it, without PS3_STDIO (its optional
+# takeover of the C library's file calls, which FPKGi+ does not use). It was
+# written for GCC 4's inline rules: its "extern __inline__" helpers would be
+# defined in every file under GCC 7's.
+$(NTFS_OBJS): CFLAGS := -O2 -mcpu=cell $(MACHDEP) -DBIGENDIAN -fno-strict-aliasing -fgnu89-inline -DPS3_GEKKO -DHAVE_CONFIG_H -w \
+              -Ithird_party/libntfs_ext/include -Ithird_party/libntfs_ext/source $(LIBPSL1GHT_INC) -I$(PORTLIBS)/include
+$(FATFS_OBJS): CFLAGS += -Ithird_party/fatfs -Ithird_party/libntfs_ext/source
+$(OBJ)/source/platform/usb_ext_ps3.o: CXXFLAGS += -Ithird_party/fatfs -Ithird_party/libntfs_ext/include
+
+.PHONY: all pkg clean
+.DEFAULT_GOAL := all
+all: $(OUT)/FPKGiPlus.self
+
+$(OBJ)/%.o: %.cpp
+	@mkdir -p $(dir $@)
+	@echo $<
+	$(VERB) $(CXX) -MMD -MP $(CXXFLAGS) -c $< -o $@
+
+$(OBJ)/%.o: %.c
+	@mkdir -p $(dir $@)
+	$(VERB) $(CC) -MMD -MP $(CFLAGS) -c $< -o $@
+
+# The version is compiled into the app.
+$(APP_OBJS): version.json
+
+$(OUT)/FPKGiPlus.elf: $(APP_OBJS) $(LIB_OBJS)
+	@mkdir -p $(OUT)
+	@echo linking FPKGiPlus.elf
+	$(VERB) $(CXX) $^ $(LDFLAGS) $(LIBS) -o $@
+
+# The package: EBOOT.BIN, PARAM.SFO and ICON0.PNG come from ppu_rules' %.pkg;
+# USRDIR/assets carries the fonts, homebrew lists and certificates, and
+# USRDIR/licenses the licences (as the PS4 package does).
+pkg: $(OUT)/FPKGiPlus.self
+	@rm -rf $(PKGFILES) $(BUILDDIR)/pkg  # ppu_rules adds to pkgwork/pkg: nothing old may stay
+	@rm -rf $(PKGFILES)
+	@mkdir -p $(PKGFILES)/USRDIR/assets/fonts $(PKGFILES)/USRDIR/licenses
+	@cp assets/homebrew-metadata.json assets/changelog.txt assets/*.pem $(PKGFILES)/USRDIR/assets/
+	@cp third_party/fonts/* $(PKGFILES)/USRDIR/assets/fonts/
+	@cp assets/ps3/PIC1.PNG $(PKGFILES)/PIC1.PNG
+	@cp LICENSE $(PKGFILES)/USRDIR/licenses/LICENSE.txt
+	@cp NOTICE $(PKGFILES)/USRDIR/licenses/NOTICE.txt
+	@cp assets/*-LICENSE.txt assets/*-SOURCE.txt $(PKGFILES)/USRDIR/licenses/
+	@for f in third_party/libntfs_ext/AUTHORS_* third_party/libntfs_ext/CREDITS_*; do \
+	  cp "$$f" "$(PKGFILES)/USRDIR/licenses/libntfs_ext-$$(basename $$f).txt"; done
+	@for f in third_party/*/LICENSE* third_party/*/COPYING; do \
+	  [ -f "$$f" ] && cp "$$f" "$(PKGFILES)/USRDIR/licenses/$$(basename $$(dirname $$f))-$$(basename $$f).txt"; done; true
+	@$(MAKE) --no-print-directory -f Makefile.ps3 $(OUT)/FPKGiPlus.pkg TITLE="$(TITLE)" APPID=$(APPID) \
+	  CONTENTID=$(CONTENTID) SFOXML=$(SFOXML) ICON0=$(ICON0) PKGFILES=$(PKGFILES) BUILDDIR=$(BUILDDIR)
+	@mkdir -p $(DIST)
+	@cp $(OUT)/FPKGiPlus.pkg $(DIST)/$(CONTENTID).pkg
+	@echo "Package written to dist/ps3/$(CONTENTID).pkg"
+
+clean:
+	rm -rf build/ps3 dist/ps3
+
+-include $(APP_OBJS:.o=.d) $(LIB_OBJS:.o=.d)

@@ -1,0 +1,3 @@
+FatFs R0.16 by ChaN, https://elm-chan.org/fsw/ff/
+ff.c, ff.h, diskio.h, ffunicode.c, ffsystem.c unchanged; ffconf.h set for FPKGi+ (see its FPKGi+ notes).
+The disk layer is FPKGi+'s own: source/platform/ps3_fatfs_disk.c. Licence: LICENSE (1-clause BSD style).
